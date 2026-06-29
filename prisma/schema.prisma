@@ -1,0 +1,128 @@
+datasource db {
+  provider = "postgresql"
+}
+
+generator client {
+  provider        = "prisma-client-js"
+}
+
+model Product {
+  id          Int           @id @default(autoincrement())
+  name        String
+  description String?       @db.Text
+  tiers       ProductTier[]
+  quotes      SavedQuote[]
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+}
+
+model ProductTier {
+  id                  Int                   @id @default(autoincrement())
+  productId           Int
+  product             Product               @relation(fields: [productId], references: [id], onDelete: Cascade)
+  name                String                // e.g. "Starter", "Growth", "Enterprise"
+  basePrice           Decimal               @db.Decimal(10, 2) // USD per seat per month
+  description         String?               @db.Text
+  featureAvailability FeatureAvailability[]
+  addonPricing        AddonPricing[]
+  quotes              SavedQuote[]
+  createdAt           DateTime              @default(now())
+  updatedAt           DateTime              @updatedAt
+
+  @@unique([productId, name])
+}
+
+model Feature {
+  id                  Int                   @id @default(autoincrement())
+  name                String
+  code                String                @unique // e.g. "realtime_dashboards", "sso"
+  description         String?               @db.Text
+  featureAvailability FeatureAvailability[]
+  addonPricing        AddonPricing[]
+  quoteAddons         SavedQuoteAddon[]
+  createdAt           DateTime              @default(now())
+  updatedAt           DateTime              @updatedAt
+}
+
+enum AvailabilityType {
+  INCLUDED
+  ADD_ON
+  NOT_AVAILABLE
+}
+
+model FeatureAvailability {
+  id           Int              @id @default(autoincrement())
+  tierId       Int
+  tier         ProductTier      @relation(fields: [tierId], references: [id], onDelete: Cascade)
+  featureId    Int
+  feature      Feature          @relation(fields: [featureId], references: [id], onDelete: Cascade)
+  availability AvailabilityType
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+
+  @@unique([tierId, featureId])
+}
+
+enum PricingModelType {
+  PER_SEAT_MONTHLY
+  FIXED_MONTHLY
+  PERCENT_OF_PRODUCT_COST
+}
+
+model AddonPricing {
+  id           Int              @id @default(autoincrement())
+  tierId       Int
+  tier         ProductTier      @relation(fields: [tierId], references: [id], onDelete: Cascade)
+  featureId    Int
+  feature      Feature          @relation(fields: [featureId], references: [id], onDelete: Cascade)
+  pricingModel PricingModelType
+  value        Decimal          @db.Decimal(10, 2) // Price value or percentage (e.g. 10.00 for 10%)
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+
+  @@unique([tierId, featureId])
+}
+
+model TermDiscount {
+  id              Int          @id @default(autoincrement())
+  termLength      String       @unique // e.g., "Monthly", "Annual", "Two-year"
+  discountPercent Decimal      @db.Decimal(5, 2) // e.g., 0.00, 15.00, 25.00
+  months          Int          // e.g. 1, 12, 24
+  quotes          SavedQuote[]
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+}
+
+model SavedQuote {
+  id                      Int               @id @default(autoincrement())
+  clientName              String
+  productId               Int
+  product                 Product           @relation(fields: [productId], references: [id])
+  tierId                  Int
+  tier                    ProductTier       @relation(fields: [tierId], references: [id])
+  seats                   Int
+  termId                  Int
+  term                    TermDiscount      @relation(fields: [termId], references: [id])
+  baseCostPerSeatMonth    Decimal           @db.Decimal(10, 2)
+  discountPercentApplied  Decimal           @db.Decimal(5, 2)
+  manualDiscountPercent   Decimal           @default(0.00) @db.Decimal(5, 2)
+  calculatedBaseCostMonth Decimal           @db.Decimal(10, 2)
+  totalAddonCostMonth     Decimal           @db.Decimal(10, 2)
+  totalMonthlyCost        Decimal           @db.Decimal(10, 2)
+  totalContractValue      Decimal           @db.Decimal(10, 2)
+  addons                  SavedQuoteAddon[]
+  createdAt               DateTime          @default(now())
+  updatedAt               DateTime          @updatedAt
+}
+
+model SavedQuoteAddon {
+  id                 Int              @id @default(autoincrement())
+  quoteId            Int
+  quote              SavedQuote       @relation(fields: [quoteId], references: [id], onDelete: Cascade)
+  featureId          Int
+  feature            Feature          @relation(fields: [featureId], references: [id])
+  pricingModel       PricingModelType
+  value              Decimal          @db.Decimal(10, 2)
+  seats              Int?
+  calculatedCostMonth Decimal          @db.Decimal(10, 2)
+}
